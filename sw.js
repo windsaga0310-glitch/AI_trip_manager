@@ -1,5 +1,5 @@
 /* 自家檔案：網路優先，離線時用快取；函式庫：快取優先。API、日曆與地圖圖磚都不快取。 */
-const C = 'tm-v10-15';
+const C = 'tm-v10-19';
 const CORE = ['./', 'airports.js', 'manifest.webmanifest', 'icon-192.png', 'logo.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(C).then(c => c.addAll(CORE))); self.skipWaiting(); });
 self.addEventListener('activate', e => {
