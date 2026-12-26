@@ -977,6 +977,15 @@ body.scrolled #sync-fab{top:calc(env(safe-area-inset-top) + 9px)}
 .ai-busy .scan{stroke:#d946ef;stroke-width:2.4;stroke-linecap:round;animation:aiScan 2.2s ease-in-out infinite}.ai-busy .orbit{transform-origin:32px 32px;animation:spin 4.5s linear infinite}.ai-busy .orbit circle{fill:none;stroke:url(#aig);stroke-width:2;stroke-dasharray:4 7;stroke-linecap:round;opacity:.75}.ai-busy .orbit path{fill:#4f46e5}
 @keyframes aiGlow{0%,100%{box-shadow:0 0 0 rgba(99,102,241,0)}50%{box-shadow:0 0 24px rgba(99,102,241,.38)}}@keyframes aiHalo{0%,100%{transform:scale(.8);opacity:.12}50%{transform:scale(1.15);opacity:.34}}@keyframes aiScan{0%,100%{transform:translateY(-10px)}50%{transform:translateY(11px)}}
 @media(prefers-reduced-motion:reduce){.ai-busy .orbit,.ai-busy .scan,.ai-busy .halo{animation:none}}
+/* 輸入檢查與操作修正 */
+body.scrolled #sync-fab{width:40px;height:40px;padding:0;justify-content:center;border-radius:50%;font-size:1rem}body.scrolled #sync-fab span{display:none}
+.arr-warn{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:8px;color:#b91c1c;font-size:.78rem;font-weight:700}.arr-warn button{border:1.5px solid #dc2626;background:#fff;color:#b91c1c;border-radius:14px;padding:5px 12px;font:inherit;cursor:pointer;min-height:32px}
+input.invalid{border-color:#dc2626!important;background:#fef2f2!important}.code-hint{color:#b91c1c;font-size:.7rem;font-weight:700;margin-top:4px;white-space:normal}
+.sched-date-hd-cell .sched-date-hd-inner{padding-right:28px;padding-left:28px}.col-del{position:absolute;right:3px;top:50%;transform:translateY(-50%);width:24px;height:24px;border:none;border-radius:50%;background:rgba(255,255,255,.16);color:#fff;font-size:.66rem;line-height:1;cursor:pointer;padding:0}.col-del:hover{background:#dc2626}
+.flight-dt-row,.endpoints-row{min-width:0}.fld,.fld input,.fld select{max-width:100%}
+.st:focus-visible,.tab-btn:focus-visible,.xbtn:focus-visible,.sbtn:focus-visible{outline:3px solid #60a5fa;outline-offset:2px}
+@media(max-width:1000px){.fdt-sep{display:none}}
+@media(max-width:768px){#sched-merge-bar.show{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(66px + env(safe-area-inset-bottom));z-index:62;margin:0;width:max-content;max-width:calc(100vw - 16px);flex-wrap:wrap;padding:8px 12px;border-radius:18px}.col-del{width:28px;height:28px}}
 </style>
 <script src="airports.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
@@ -2574,21 +2583,21 @@ function endpointHTML(legIdx, side, country, city, airport) {
 /* ════════════════════════════════════════
    GENERATE TABLE
    ════════════════════════════════════════ */
-function generate() {
+function generate(quiet) {
   const hasErr = state.legs.some((leg,i) => {
     const min = computeMinDate(i);
     return leg.depDate && min && leg.depDate < min;
   });
-  if (hasErr) { showToast('⚠ 請先修正日期順序錯誤', 'warn'); return; }
+  if (hasErr && !quiet) { showToast('⚠ 請先修正日期順序錯誤', 'warn'); return; }
 
   // Auto-fill top trip dates from legs if empty
   const depEl = document.getElementById('dep-date');
   const retEl = document.getElementById('ret-date');
-  if (!depEl.value && state.legs[0]?.depDate) {
+  if (!quiet && !depEl.value && state.legs[0]?.depDate) {
     depEl.value = state.legs[0].depDate;
     onTripDepDate();
   }
-  if (!retEl.value) {
+  if (!quiet && !retEl.value) {
     const lastLeg = state.legs[state.legs.length - 1];
     const lastDate = lastLeg.arrDate || lastLeg.depDate;
     if (lastDate) { retEl.value = lastDate; calcDuration(); }
@@ -2645,7 +2654,7 @@ function generate() {
       <div class="sum-card-val">${state.legs.length} 段</div></div>`;
 
   document.getElementById('result').style.display = 'block';
-  document.getElementById('result').scrollIntoView({behavior:'smooth',block:'start'});
+  if (!quiet) document.getElementById('result').scrollIntoView({behavior:'smooth',block:'start'});
 }
 
 function backToEdit() {
@@ -4708,11 +4717,11 @@ const PR = [['AM', '上午 AM'], ['Lunch', '午餐 Lunch'], ['PM', '下午 PM'],
 const WD = ['日', '一', '二', '三', '四', '五', '六'];
 const wday = d => new Date(d + 'T00:00:00Z').getUTCDay();
 const isISO = d => /^\d{4}-\d\d-\d\d$/.test(d || '');
-function planDates() {
+function planDates(core) {   // core：只看行程日期、航班、飯店
   const ds = [$id('dep-date').value, $id('ret-date').value];
-  state.legs.forEach(l => ds.push(l.depDate, l.arrDate));
-  hotels.forEach(h => ds.push(h.checkIn, h.checkOut));
-  Object.keys(plan).forEach(d => { if (Object.values(plan[d]).some(v => String(v || '').trim())) ds.push(d); });
+  state.legs.forEach(l => ds.push(l.depDate, arrCheck(l) ? '' : l.arrDate));   // 不合理的日期不列入範圍
+  hotels.forEach(h => ds.push(h.checkIn, h.checkIn && h.checkOut <= h.checkIn ? '' : h.checkOut));
+  if (!core) Object.keys(plan).forEach(d => { if (Object.values(plan[d]).some(v => String(v || '').trim())) ds.push(d); });
   const v = ds.filter(isISO).sort(); if (!v.length) return [];
   const out = []; for (let d = v[0]; d <= v[v.length - 1] && out.length < 62; d = addDays(d, 1)) out.push(d);
   return out;
@@ -4735,7 +4744,7 @@ const NEED = { f: ['from', 'to', 'depDate', 'depTime', 'arrDate', 'arrTime'], h:
 const note = (c, h) => `<div class="note ${c}">${h}</div>`;
 const OCR_WARN = '<div class="note w"><b>⚠ 免費 OCR 的風險</b>：準確度較低，容易把 0／O、1／I 認錯，日期時間也可能對錯位置，也無法讀取掃描的 PDF。請逐欄核對。圖片只在本機處理；第一次使用需下載辨識元件，較花時間。</div>';
 function setTab(p) {
-  document.querySelectorAll('#xm-set .st').forEach(b => { b.classList.toggle('on', b.dataset.p === p); b.setAttribute('aria-selected', b.dataset.p === p); });
+  document.querySelectorAll('#xm-set .st').forEach(b => { b.classList.toggle('on', b.dataset.p === p); b.setAttribute('aria-selected', b.dataset.p === p); b.tabIndex = b.dataset.p === p ? 0 : -1; });
   document.querySelectorAll('#xm-set .sp').forEach(s => { s.hidden = s.dataset.p !== p; });
   document.querySelector('#xm-set .xm-c').scrollTop = 0;
 }
@@ -5077,7 +5086,7 @@ async function pdfText(file) {
   doc.destroy(); return out.join('\n');
 }
 async function onPasteText() {
-  const t = $id('img-text').value.trim(), el = $id('xls-status'); if (!t) return;
+  const t = $id('img-text').value.trim(), el = $id('xls-status'); if (!t) { el.innerHTML = note('w', '請先貼上訂位或訂房文字'); $id('img-text').focus({ preventScroll: true }); return; }
   const btn = $id('img-text-btn'); btn.disabled = true; busyBox(el, '解析文字中…', '');
   try {
     const r = useGemini() ? await gemini([{ text: '【要解析的內容】\n' + t }], m => busyBox(el, m, '貼上的文字')) : textParse(t);
@@ -5172,11 +5181,17 @@ async function jpgBlobs(sel) {
   if (fh.length) { const B = reportBlocks(fh), H = B.reduce((a, b) => a + b.h, 0) + 60, [c, x] = newPage(RW, H, fitK(RW, H, 1.5)); let y = 0; B.forEach(b => { b.draw(x, y); y += b.h; }); out.push([fh.map(k => EXN[k]).join(''), await toJpg(c)]); }
   if (sel.includes('s') && ensureSched()) {
     const n = schedState.dates.length, V = schedView(0, n, 176, 15), W = V.W + 48, T = 92, H = T + V.headH + V.H.reduce((a, b) => a + b, 0) + V.footH + 24, [c, x] = newPage(W, H, fitK(W, H, 2));
-    schedTitle(x, 24, 24, W - 48); rLogo(x, 24 + 104 + (Math.min(LOGO_COL, n) - .5) * 176, 46, 78); V.head(x, 24, T); V.foot(x, 24, V.rows(x, 24, T + V.headH, 0, schedState.times.length)); out.push([EXN.s, await toJpg(c)]);
+    const lx = Math.max(252, 24 + 104 + (Math.min(LOGO_COL, n) - .5) * 176); schedTitle(x, 24, 24, W - 48, lx, 39); rLogo(x, lx, 46, 78); V.head(x, 24, T); V.foot(x, 24, V.rows(x, 24, T + V.headH, 0, schedState.times.length)); out.push([EXN.s, await toJpg(c)]);
   }
   return out;
 }
-function schedTitle(x, X, Y, W) { const d = schedState.dates.filter(isISO); rText(x, ['📅 行程時間表'], X, Y, 26, true, '#1e3a8a', 40); x.textAlign = 'right'; rText(x, [d.length ? `${d[0]} ～ ${d[d.length - 1]}　J.C studio` : 'J.C studio'], X + W, Y, 16, false, '#6b7280', 40); x.textAlign = 'left'; }
+/* 日期原本靠右；天數少、會碰到 logo 時改放在標題旁邊 */
+function schedTitle(x, X, Y, W, lx, r) {
+  const d = schedState.dates.filter(isISO), rng = d.length ? `${d[0]} ～ ${d[d.length - 1]}` : ''; rText(x, ['📅 行程時間表'], X, Y, 26, true, '#1e3a8a', 40); const tw = x.measureText('📅 行程時間表').width;
+  const full = [rng, 'J.C studio'].filter(Boolean).join('　'); x.font = rFont(16);
+  if (X + W - x.measureText(full).width > lx + r + 12) { x.textAlign = 'right'; rText(x, [full], X + W, Y, 16, false, '#6b7280', 40); x.textAlign = 'left'; return; }
+  let s = 16; const room = lx - r - 12 - (X + tw + 16); while (s > 9) { x.font = rFont(s); if (x.measureText(rng).width <= room) break; s--; } if (room > 60) rText(x, [rng], X + tw + 16, Y, s, false, '#6b7280', 42);
+}
 async function pdfBlob(sel) {
   const pages = [], fh = selFH(sel);
   if (fh.length) {
@@ -5187,7 +5202,7 @@ async function pdfBlob(sel) {
     const W = 1754, H = 1240, n = schedState.dates.length, per = Math.ceil(n / Math.ceil(n / 8));
     for (let a = 0; a < n; a += per) {
       const b = Math.min(n, a + per), V = schedView(a, b, Math.min(400, (W - 80 - 104) / per), 14, 1.75), R = schedState.times.length, cw = (V.W - 104) / (b - a), lx = 40 + 104 + (Math.min(LOGO_COL, b - a) - .5) * cw, room = H - 78 - V.headH - 36; let r = 0;
-      while (r < R) { let e = r, h = 0; while (e < R && (e === r || h + V.H[e] + (e === R - 1 ? V.footH : 0) <= room)) h += V.H[e++]; const r0 = r, r1 = e; pages.push([W, H, x => { schedTitle(x, 40, 20, W - 80); rLogo(x, lx, 41, 66); V.head(x, 40, 78); const y = V.rows(x, 40, 78 + V.headH, r0, r1); if (r1 === R) V.foot(x, 40, y); }]); r = e; }
+      while (r < R) { let e = r, h = 0; while (e < R && (e === r || h + V.H[e] + (e === R - 1 ? V.footH : 0) <= room)) h += V.H[e++]; const r0 = r, r1 = e; pages.push([W, H, x => { schedTitle(x, 40, 20, W - 80, lx, 33); rLogo(x, lx, 41, 66); V.head(x, 40, 78); const y = V.rows(x, 40, 78 + V.headH, r0, r1); if (r1 === R) V.foot(x, 40, y); }]); r = e; }
     }
   }
   const enc = new TextEncoder(), parts = [], off = []; let len = 0;
@@ -5293,7 +5308,7 @@ function syncInfo() {
 function syncStatus() {
   const [lv, short, full, act] = syncInfo(), b = $id('sync-st'), l = $id('sync-led');
   b.hidden = lv === 'off' && short !== '未登入'; b.textContent = full; b.title = _sync.msg; b.setAttribute('onclick', act); b.classList.toggle('todo', lv === 'warn' || lv === 'err');
-  const n = $id('sync-fab'); n.hidden = lv === 'off' && short !== '未登入'; n.dataset.lv = lv; n.classList.toggle('spin', lv === 'busy'); n.setAttribute('onclick', act);
+  const n = $id('sync-fab'); n.hidden = lv === 'off' && short !== '未登入'; n.dataset.lv = lv; n.classList.toggle('spin', lv === 'busy'); n.setAttribute('onclick', act); n.title = full || '立即同步'; n.setAttribute('aria-label', full || '立即同步');
   n.lastElementChild.textContent = lv === 'busy' ? '同步中' : lv === 'warn' && short !== '離線' ? '重新連線' : short === '未登入' ? '登入同步' : lv === 'err' ? '重試同步' : '立即同步';
   l.dataset.lv = lv; l.lastElementChild.textContent = short; l.setAttribute('onclick', act);
   l.title = full.replace(/^\S+ /, 'Google 同步：') + (_sync.msg ? `\n${_sync.msg}` : ''); l.setAttribute('aria-label', 'Google 同步狀態：' + short);
@@ -5594,7 +5609,7 @@ function revApply() {
 function tripIssues() {
   const L = state.legs.filter(l => !blankLeg(l)), out = [], nm = l => l.flight || `${l.fromAirport || '?'}→${l.toAirport || '?'}`; if (!L.length) return out;
   const list = (f, t) => { const x = L.filter(f).map(nm); if (x.length) out.push(`${x.join('、')} ${t}`); };
-  list(l => !l.depDate || !l.depTime || !l.arrTime, '缺少起降時間'); list(l => !l.flight, '沒有航班號碼'); list(l => l.flight && !l.depTerminal && !l.arrTerminal, '沒有航廈資訊');
+  list(l => !l.depDate || !l.depTime || !l.arrTime, '缺少起降時間'); list(l => !l.flight, '沒有航班號碼'); list(l => arrCheck(l), '的降落日期或時間不合理'); list(l => l.flight && !l.depTerminal && !l.arrTerminal, '沒有航廈資訊');
   L.slice(1).forEach((l, i) => { const p = L[i]; if (p.toAirport && l.fromAirport && p.toAirport !== l.fromAirport && distKm(p.toAirport, l.fromAirport) > 120) out.push(`${nm(p)} 抵達 ${p.toAirport}，下一段卻從 ${l.fromAirport} 出發`); });
   const a = L[0].arrDate || L[0].depDate, z = L[L.length - 1].depDate;
   if (isISO(a) && isISO(z) && L.length > 1) { const miss = []; for (let d = a, n = 0; d < z && n < 60; d = addDays(d, 1), n++) if (!hotelsOn(d).length && !L.some(l => l.depDate <= d && l.arrDate > d)) miss.push(md(d)); if (miss.length) out.push(`${miss.join('、')} 晚上沒有住宿資料`); }
@@ -5725,7 +5740,8 @@ const schedHas = s => !!s && (Object.values(s.cells || {}).some(v => String(v).t
 /* 日期範圍變大就補欄；頭尾沒有內容的多餘日期會收掉 */
 function schedRange(ds) {
   const s = schedState, old = s.dates, iso = old.filter(isISO), has = d => { const c = old.indexOf(d); return s.times.some((_, r) => getCell(r, c).trim()) || String(s.noteContent?.[c] || '').trim(); };
-  const lo = [ds[0], ...iso.filter(has)].sort()[0], hi = [ds[ds.length - 1], ...iso.filter(has)].sort().pop(), want = []; for (let d = lo; d <= hi && want.length < 62; d = addDays(d, 1)) want.push(d);
+  const keep = iso.filter(d => has(d) || (s.extra || []).includes(d)), lo = [ds[0], ...keep].sort()[0], hi = [ds[ds.length - 1], ...keep].sort().pop(), set = new Set(iso.filter(d => d >= lo && d <= hi));
+  for (let d = ds[0]; d <= ds[ds.length - 1] && set.size < 62; d = addDays(d, 1)) set.add(d); const core = s.gone?.length ? planDates(true) : []; s.gone = (s.gone || []).filter(d => !core.includes(d)); const want = [...set].filter(d => !s.gone.includes(d)).sort();
   const next = [...want, ...old.filter(d => !isISO(d))]; if (next.join() === old.join()) return;
   schedRemap(r => r, c => { const i = next.indexOf(old[c]); return i < 0 ? null : i; }); s.dates = next;
   want.forEach(d => { if (!s.dateLabels[d]) s.dateLabels[d] = `${md(d)} (${SDAY[wday(d)]})`; });
@@ -5773,6 +5789,7 @@ function planEvents(p) { const o = {}; Object.entries(p || {}).forEach(([d, r]) 
 function evRow(to) { return to === 'hotel' ? labelRow('Hotel', /^(hotel|飯店)$/i) : to === 'move' ? labelRow('交通', /^交通$/, true) : /^\d\d:\d\d$/.test(to) ? _ensureTimeRow(to) : labelRow(to, new RegExp('^' + to.replace(/[^\p{L}\s]/gu, '').trim() + '$', 'i')); }
 /* prev：上次匯入的內容。Excel 改版重匯時，只替換使用者沒動過的部分；使用者刪掉或改過的不會再加回來 */
 function pourPlan(p, prev) {
+  if (schedState?.gone) schedState.gone = schedState.gone.filter(d => !p?.[d]);
   if (!ensureSched()) return 0; const s = schedState, A = planEvents(prev), B = planEvents(p); let n = 0;
   const has = (v, x) => nTx(v).includes(nTx(x)), cut = (v, x) => { const i = v.indexOf(x); return i < 0 ? v : (v.slice(0, i) + v.slice(i + x.length)).replace(/\n{2,}/g, '\n').trim(); };
   Object.keys(B).forEach(d => {
@@ -5791,7 +5808,7 @@ function pourPlan(p, prev) {
 /* 匯入自己匯出的行程時間表：空的就整份帶入（含合併格），否則逐格補上 */
 function pourSched(src) {
   if (!schedHas(schedState)) { const keep = schedState?.dates || []; schedState = src; schedState.sig = ''; if (keep.length && !ensureSched()) return 0; ensureSched(); return Object.keys(src.cells).length + src.merges.length; }
-  ensureSched(); const s = schedState; let n = 0; const ds = src.dates.filter(isISO).sort(); if (ds.length) schedRange([...ds, ...s.dates.filter(isISO)].sort());
+  ensureSched(); const s = schedState; let n = 0; const ds = src.dates.filter(isISO).sort(); s.gone = (s.gone || []).filter(d => !ds.includes(d)); if (ds.length) schedRange([...ds, ...s.dates.filter(isISO)].sort());
   const add = (d, r, v) => { const c = s.dates.indexOf(d), x = String(v || '').split('\n').filter(l => !AUTO_LINE.test(l)).join('\n').trim(); if (c < 0 || !x) return; const i = evRow(src.times[r]), y = getCell(i, c); if (!nTx(y).includes(nTx(x))) { putCell(i, c, y.trim() ? `${y}\n${x}` : x); n++; } };
   Object.entries(src.cells).forEach(([k, v]) => { const [r, c] = k.split(',').map(Number); add(src.dates[c], r, v); }); src.merges.forEach(m => add(src.dates[m.c1], m.r1, m.content));
   src.dates.forEach((d, i) => { if (src.locations[d] && (!s.locations[d] || s.locations[d] === s.autoLoc?.[d])) s.locations[d] = src.locations[d]; const v = src.noteContent[i], c = s.dates.indexOf(d); if (v && c >= 0 && !nTx(s.noteContent[c]).includes(nTx(v))) s.noteContent[c] = [s.noteContent[c], v].filter(Boolean).join('\n'); });
@@ -5812,6 +5829,101 @@ async function readSchedSheet(buf) {
   r.auto = []; if (keep) { schedState = keep; if (document.body.dataset.tab === 'plan') renderScheduleTable(); } else $id('schedule').style.display = 'none';
   return r;
 }
+
+/* ════════ 輸入檢查與操作修正 ════════ */
+/* 降落日期：以兩地時區換算實際飛行時間判斷。跨國際換日線可能提早一天抵達，不能只比日期先後 */
+function arrCheck(l) {
+  const a = l.depDate, b = l.arrDate; if (!isISO(a) || !isISO(b)) return null;
+  const F = AP[l.fromAirport], T = AP[l.toAirport], dt = /^\d\d:\d\d$/.test(l.depTime || ''), at = /^\d\d:\d\d$/.test(l.arrTime || '');
+  const sug = d => d && d !== b ? d : '';
+  if (F && T && l.fromAirport !== l.toAirport) {
+    const km = distKm(l.fromAirport, l.toAirport), h = (wallToUTC(b, at ? l.arrTime : '23:59', T.tz) - wallToUTC(a, dt ? l.depTime : '00:00', F.tz)) / 36e5, full = dt && at;
+    const fix = sug(full ? inferArrDate(a, l.depTime, l.fromAirport, l.toAirport, l.arrTime) : a);
+    if (h <= .2 || h < km / 1000 * .95) return { t: h <= 0 ? '降落時間早於起飛（已換算兩地時差）' : `飛行時間只有 ${h.toFixed(1)} 小時，不合理`, fix };
+    if (full ? h > km / 700 + 8 : b > addDays(a, 2)) return { t: full ? `飛行時間長達 ${Math.round(h)} 小時，請確認降落日期` : '降落日期比起飛晚太多天', fix };
+    return null;
+  }
+  if (b < a) return { t: '降落日期早於起飛日期', fix: sug(dt && at && l.arrTime < l.depTime ? addDays(a, 1) : a) };
+  if (b > addDays(a, 2)) return { t: '降落日期比起飛晚太多天', fix: '' };
+  return null;
+}
+function arrMark() {
+  state.legs.forEach((l, i) => {
+    const inp = document.querySelector(`[data-leg-arr-date="${i}"]`), w = document.querySelector(`[data-leg-warn="${i}"]`); if (!inp || !w) return;
+    const r = arrCheck(l); inp.classList.toggle('invalid', !!r);
+    let el = w.parentNode.querySelector('.arr-warn'); if (!r) { if (el) el.remove(); return; }
+    if (!el) { el = document.createElement('div'); el.className = 'arr-warn'; el.setAttribute('role', 'alert'); w.after(el); }
+    const s = `<span>⚠ ${esc(r.t)}</span>${r.fix ? `<button type="button" onclick="arrFix(${i},'${r.fix}')">改成 ${md(r.fix)}</button>` : ''}`; if (el.dataset.s !== s) { el.dataset.s = s; el.innerHTML = s; }
+  });
+}
+function arrFix(i, d) { state.legs[i].arrDate = d; render(); save(); showToast(`✅ 降落日期已改成 ${md(d)}`, 'success'); }
+
+/* 航班總表：展開後隨內容自動更新 */
+let _resSig = '';
+function resRefresh() {
+  const r = $id('result'); if (r.style.display !== 'block') return;
+  if (state.legs.every(blankLeg)) { r.style.display = 'none'; return; }
+  const s = JSON.stringify([state.legs, $id('dep-date').value, $id('ret-date').value]); if (s === _resSig) return; _resSig = s; generate(true);
+}
+const _render0 = render; render = function () { _render0(); arrMark(); resRefresh(); };
+let _legT; const legTouch = () => { clearTimeout(_legT); _legT = setTimeout(() => { arrMark(); resRefresh(); }, 120); };
+['input', 'change', 'focusout'].forEach(e => document.addEventListener(e, legTouch));
+const _gen0 = generate; generate = function (quiet) { _gen0(quiet); if (!quiet) { const n = state.legs.filter(arrCheck).length; if (n) showToast(`⚠ 有 ${n} 個航段的降落日期不合理，請確認紅色欄位`, 'warn'); } };
+
+/* 機場代碼：只收 3 碼英文，查得到就帶出國家與城市 */
+const customCity = (c, k) => !!k && !GEO[c]?.cities[k] && !Object.values(AP).some(a => a.city === k);
+onCodeInput = function (i, side, val) {
+  const l = state.legs[i], el = document.querySelector(`[data-ep="${i}-${side}-code"]`), v = val.toUpperCase().replace(/[^A-Z]/g, '').slice(0, 3);
+  if (el && el.value !== v) el.value = v;
+  l[side + 'Airport'] = v.length === 3 ? v : '';
+  const known = v.length === 3 && (GEO_IDX[v] || AP[v]);
+  if (known) {
+    if (!customCity(l[side + 'Country'], l[side + 'City'])) { const p = placeOf(v); l[side + 'Country'] = p.country; l[side + 'City'] = p.city; }
+    render(); const n = document.querySelector(`[data-ep="${i}-${side}-code"]`); if (n) { n.focus(); n.setSelectionRange(3, 3); } return;
+  }
+  const ap = document.querySelector(`[data-ep="${i}-${side}-airport"]`); if (ap) ap.value = '';
+  updateLegPreview(i); codeHint(el, v.length === 3 ? `查不到 ${v}，請確認代碼` : '');
+};
+function codeHint(el, t) {
+  if (!el) return; el.classList.toggle('invalid', !!t); let h = el.parentNode.querySelector('.code-hint');
+  if (!t) { if (h) h.remove(); return; } if (!h) { h = document.createElement('div'); h.className = 'code-hint'; el.after(h); } h.textContent = t;
+}
+document.addEventListener('focusout', e => { const m = /^\d+-(from|to)-code$/.exec(e.target.dataset?.ep || ''); if (m && /^.{1,2}$/.test(e.target.value)) codeHint(e.target, '機場代碼需要 3 個英文字母'); });
+
+/* 世界時鐘：記住選擇（用名稱比對，因為多個國家可能共用同一時區） */
+[1, 2].forEach(n => {
+  const s = $id(`clock-${n}-tz`), k = 'clock' + n; if (settings[k]) { const i = [...s.options].findIndex(o => o.text === settings[k]); if (i >= 0) s.selectedIndex = i; }
+  s.addEventListener('change', () => { settings[k] = s.options[s.selectedIndex].text; LS.set('tm10_settings', settings); });
+});
+updateClockDisplay();
+
+/* 行程日期欄：手動新增的會保留，也可以刪除 */
+const _addCol0 = schedAddCol; schedAddCol = function () { const s = schedState, old = new Set(s.dates); _addCol0(); s.dates.filter(d => !old.has(d)).forEach(d => { (s.extra = s.extra || []).push(d); s.gone = (s.gone || []).filter(x => x !== d); }); save(); };
+function schedDelCol(c) {
+  const s = schedState, d = s.dates[c], ds = planDates(true); if (s.dates.length <= 1) { showToast('⚠ 至少保留一個日期', 'warn'); return; }
+  if (ds.includes(d)) { showToast(`⚠ ${md(d)} 在行程期間內，請先修改行程、航班或飯店的日期`, 'warn'); return; }
+  const has = s.times.some((_, r) => { const m = mergeAt(r, c); return getCell(r, c).trim() && (!m || m.c1 === m.c2); }) || String(s.noteContent?.[c] || '').trim();
+  const name = (s.dateLabels[d] || d).trim(); if (has && !confirm(`「${name}」有內容，確定要刪除這一天嗎？`)) return;
+  schedRemap(r => r, x => x === c ? null : x > c ? x - 1 : x); s.dates.splice(c, 1);
+  [s.dateLabels, s.locations, s.autoLoc].forEach(o => { if (o) delete o[d]; }); s.extra = (s.extra || []).filter(x => x !== d); if (isISO(d)) (s.gone = s.gone || []).push(d); delete plan[d];
+  renderPlan(); save(); showToast(`✅ 已刪除「${name}」`, 'success');
+}
+const _rst0 = renderScheduleTable; renderScheduleTable = function () {
+  _rst0(); document.querySelectorAll('.sched-date-hd-cell').forEach((th, c) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'col-del'; b.textContent = '✕'; b.title = '刪除這一天'; b.setAttribute('aria-label', '刪除 ' + th.innerText.trim()); b.onclick = () => schedDelCol(c); th.append(b); });
+};
+
+/* 錯誤與提醒訊息：捲到看得見的位置，並同時跳出提示 */
+['xls-status', 'exp-status', 'cal-status'].forEach(id => {
+  const el = $id(id); new MutationObserver(() => { const n = el.querySelector('.note.w,.note.e'); if (!n || !el.closest('.xm.open')) return; n.scrollIntoView({ block: 'nearest' }); showToast(n.innerText.trim().split('\n')[0].slice(0, 60), n.classList.contains('e') ? 'err' : 'warn'); }).observe(el, { childList: true });
+});
+
+/* 鍵盤操作 */
+$id('xm-wel').addEventListener('click', e => { if (e.target.id === 'xm-wel') welcomePick(false); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $id('xm-wel').classList.contains('open')) welcomePick(false); });
+document.querySelector('.sts').addEventListener('keydown', e => {
+  const b = [...document.querySelectorAll('#xm-set .st')], i = b.indexOf(document.activeElement), n = { ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: b.length - 1 }[e.key]; if (i < 0 || n === undefined) return;
+  e.preventDefault(); const t = b[(n + b.length) % b.length]; setTab(t.dataset.p); t.focus();
+});
 
 /* ─── Excel 匯入 ─── */
 function cellTx(c) {
