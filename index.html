@@ -935,6 +935,13 @@ body{background:repeating-linear-gradient(0deg,rgba(37,99,235,.045) 0 1px,transp
 @media(prefers-reduced-motion:reduce){.led i{animation:none!important}}
 @media(max-width:768px){.ph .led{top:calc(12px + env(safe-area-inset-top));right:56px;padding:6px 10px;font-size:.7rem}}
 @media print{.led{display:none!important}}
+html,body{overscroll-behavior-y:contain}
+#ptr{position:fixed;z-index:70;left:50%;top:calc(env(safe-area-inset-top) - 46px);transform:translate(-50%,0);display:flex;align-items:center;gap:8px;background:#fff;color:#1e40af;border-radius:20px;padding:9px 16px;font-size:.8rem;font-weight:700;box-shadow:0 6px 20px rgba(6,18,48,.35);opacity:0;pointer-events:none;white-space:nowrap}
+#ptr.on{opacity:1}#ptr i{font-style:normal;transition:transform .2s}#ptr.go{background:#1e40af;color:#fff}#ptr.go i{transform:rotate(180deg)}
+#sync-btn{border:none;background:linear-gradient(135deg,#1e40af,#2f86e4);color:#fff;border-radius:14px;padding:7px 14px;font-weight:700;font-size:.76rem;font-family:inherit;cursor:pointer;min-height:32px}#sync-btn:disabled{opacity:.7}
+#sync-btn i{font-style:normal;display:inline-block}#sync-btn.spin i{animation:spin 1s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}
+.cl{font-size:.8rem;line-height:1.7;margin:4px 0 14px}.cl summary{cursor:pointer;font-weight:700;color:var(--blue);padding:6px 0}.cl ol{padding-left:20px;margin:4px 0 8px}.cl p{margin-top:6px}
+@media print{#ptr{display:none}}
 </style>
 <script src="airports.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
@@ -1060,7 +1067,7 @@ body{background:repeating-linear-gradient(0deg,rgba(37,99,235,.045) 0 1px,transp
     <button class="sbtn" onclick="xOpen('cal')">📅 Google 日曆</button>
     <button class="sbtn" onclick="xOpen('xls')">📂 匯入檔案</button>
     <button class="sbtn" onclick="xOpen('exp')">📤 匯出 PDF／Excel／JPG</button>
-  </div><div id="st-row"><div id="save-st"></div><button id="sync-st" hidden></button></div></div>
+  </div><div id="st-row"><div id="save-st"></div><button id="sync-st" hidden></button><button id="sync-btn" onclick="syncNow(true)" hidden><i>🔄</i> 立即同步</button></div></div>
   <section class="tab-panel" id="tab-flights">
   <div class="sec-title">
     <div class="sec-num">✈</div>
@@ -1224,7 +1231,15 @@ body{background:repeating-linear-gradient(0deg,rgba(37,99,235,.045) 0 1px,transp
   <div class="xm-h">📂 匯入檔案<button onclick="xClose('xls')" aria-label="關閉">✕</button></div>
   <div class="xm-c">
     <label class="sbtn">📁 選擇檔案（PDF／圖片／Excel）<input type="file" id="xls-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/pdf,.pdf,image/*" multiple hidden onchange="onAnyFiles(this)"></label>
-    <div class="note"><b>PDF／圖片</b>：飯店確認信會填到「飯店」分頁，電子機票填到「航班」分頁，可一次選多個。<br><b>Excel</b>：同事的每日行程表、v10 匯出檔，以及 v9 的航班／行程檔。<br>手機可在選檔畫面切換到 Google Drive、OneDrive 或 iCloud。</div>
+    <div class="note"><b>PDF／圖片</b>：飯店確認信會填到「飯店」分頁，電子機票填到「航班」分頁，可一次選多個。<br><b>Excel</b>：同事的每日行程表、v10 匯出檔，以及 v9 的航班／行程檔。</div>
+    <details class="cl"><summary>📱 手機怎麼選 Google Drive／OneDrive 的檔案？</summary>
+      <p><b>iPhone</b>（只需設定一次）</p><ol>
+        <li>先安裝並登入 Google Drive 或 OneDrive App。</li>
+        <li>打開 iPhone 內建的「<b>檔案</b>」App → 下方「<b>瀏覽</b>」→ 右上角「<b>⋯</b>」→「<b>編輯</b>」。</li>
+        <li>把 Google Drive、OneDrive 的開關打開，按「完成」。</li>
+        <li>回到這裡按「選擇檔案」→「選擇檔案／瀏覽」，在「位置」裡就會看到。</li></ol>
+      <p><b>Android</b>：按「選擇檔案」後，從左上角選單切換到雲端硬碟或 OneDrive。</p>
+      <p>公司管理的 OneDrive 可能不允許這樣開啟。這時請在 OneDrive App 裡把檔案「儲存到檔案」，再回來選。</p></details>
     <div class="f"><label>或貼上雲端分享網址（需設為「知道連結的人可檢視」）</label>
       <input type="url" id="xls-url" placeholder="https://docs.google.com/spreadsheets/…"></div>
     <div id="xls-status"></div></div>
@@ -1323,6 +1338,8 @@ body{background:repeating-linear-gradient(0deg,rgba(37,99,235,.045) 0 1px,transp
   <div class="xm-c"><p id="sync-t" style="font-size:.9rem;margin-bottom:12px"></p><div id="sync-c"></div>
     <p style="font-size:.76rem;color:var(--g500);margin-top:10px">如果這台裝置的內容被取代，仍可在「設定 → 一般」還原上一份暫存。</p></div>
 </div></div>
+
+<div id="ptr" aria-hidden="true"><i>🔄</i><span>往下拉同步</span></div>
 
 <div id="toast"></div>
 
@@ -5487,6 +5504,7 @@ function syncInfo() {
 function syncStatus() {
   const [lv, short, full, act] = syncInfo(), b = $id('sync-st'), l = $id('sync-led');
   b.hidden = lv === 'off' && short !== '未登入'; b.textContent = full; b.title = _sync.msg; b.setAttribute('onclick', act); b.classList.toggle('todo', lv === 'warn' || lv === 'err');
+  const n = $id('sync-btn'); n.hidden = !canSync(); n.disabled = lv === 'busy'; n.classList.toggle('spin', lv === 'busy');
   l.dataset.lv = lv; l.lastElementChild.textContent = short; l.setAttribute('onclick', act);
   l.title = full.replace(/^\S+ /, 'Google 同步：') + (_sync.msg ? `\n${_sync.msg}` : ''); l.setAttribute('aria-label', 'Google 同步狀態：' + short);
 }
@@ -5501,10 +5519,11 @@ function takeRemote(rf, rd) {
   if (hasData()) stash();
   loadDraft(rd.data); renderHotels(); save(); LS.set('tm10_time', rd.time || Date.now()); markSynced(rf, hash(_saved)); saveStatus(); showTab(document.body.dataset.tab || 'flights');
 }
-async function syncNow(manual) {
+/* manual：使用者主動同步，要回報結果；quiet：背景定時檢查，不閃爍燈號 */
+async function syncNow(manual, quiet) {
   if (_sync.busy || _hold) return;
   if (!canSync()) { syncStatus(); return; }
-  _sync.busy = true; setSync('busy');
+  let got = false; _sync.busy = true; _sync.last = Date.now(); if (!quiet) setSync('busy');
   try {
     if (!settings.email) await whoAmI();
     save(); let m = syncMeta(); const other = !!m.acct && !!settings.email && m.acct !== settings.email; if (other) m = {};
@@ -5518,13 +5537,13 @@ async function syncNow(manual) {
       const rd = await (await drv(`drive/v3/files/${rf.id}?alt=media`, { raw: true })).json();
       if (rd?.app !== 'tm10' || !Array.isArray(rd.data?.legs)) throw new Error('雲端的同步檔案內容不正確');
       save();
-      if (!hasData()) { takeRemote(rf, rd); if (hasData()) showToast('☁ 已帶入雲端的行程', 'success'); }
+      if (!hasData()) { takeRemote(rf, rd); if (hasData()) { got = true; showToast('☁ 已帶入雲端的行程', 'success'); } }
       else if (hash(JSON.stringify(rd.data)) === hash(_saved)) markSynced(rf, hash(_saved));
-      else if (m.hash === hash(_saved)) { takeRemote(rf, rd); showToast('☁ 已更新為其他裝置的最新內容', 'success'); }
+      else if (m.hash === hash(_saved)) { takeRemote(rf, rd); got = true; showToast('☁ 已更新為其他裝置的最新內容', 'success'); }
       else if (await askSync(rd, other)) takeRemote(rf, rd);
       else await pushSync(rf.id);
     }
-    _sync.err = 0; setSync('ok'); if (manual) showToast('☁ 同步完成', 'success');
+    _sync.err = 0; setSync('ok'); if (manual && !got) showToast('☁ 已是最新內容', 'success');
   } catch (e) {
     console.warn('sync', e); _sync.err = Date.now(); setSync(e.auth ? '' : e instanceof TypeError ? 'net' : 'err', e instanceof TypeError ? '' : e.message);
     if (manual || e.setup) showToast('⚠ ' + (e instanceof TypeError ? '連不上網路，稍後會自動重試' : e.message), 'warn');
@@ -5548,6 +5567,32 @@ function askSync(rd, other) {
   });
 }
 function autoSync() { if (canSync() && !_hold && !_sync.busy && dirty() && Date.now() - _sync.changed > 5000 && Date.now() - _sync.err > 30000) syncNow(); }
+/* 畫面開著時每 30 秒檢查一次雲端；正在輸入、開著對話框或有未上傳的修改時先不動 */
+const idle = () => !document.hidden && !_hold && !_sync.busy && !document.querySelector('.xm.open,.modal-overlay.open') && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '');
+setInterval(() => { if (canSync() && idle() && !dirty() && Date.now() - (_sync.last || 0) > 30000) syncNow(false, true); }, 5000);
+window.addEventListener('pageshow', e => { if (e.persisted && canSync() && idle()) syncNow(); });
+/* 手機：在畫面最上方往下拉就同步 */
+(function pullToSync() {
+  const el = $id('ptr'), MAX = 80; let y0 = null, x0 = 0, d = 0;
+  const end = go => { el.style.transform = ''; el.classList.remove('on', 'go'); y0 = null; if (go) pullSync(); };
+  document.addEventListener('touchstart', e => {
+    y0 = null; d = 0;
+    if (e.touches.length !== 1 || window.scrollY > 0 || e.target.closest('.xm,.modal-overlay,#flight-map,.sched-outer,.plan-wrap,textarea,select')) return;
+    y0 = e.touches[0].clientY; x0 = e.touches[0].clientX;
+  }, { passive: true });
+  document.addEventListener('touchmove', e => {
+    if (y0 === null) return; const t = e.touches[0]; d = (t.clientY - y0) * .5;
+    if (e.touches.length > 1 || window.scrollY > 0 || Math.abs(t.clientX - x0) > Math.abs(t.clientY - y0)) { end(false); return; }
+    if (d < 8) { el.classList.remove('on'); return; }
+    el.classList.add('on'); el.classList.toggle('go', d >= MAX); el.style.transform = `translate(-50%, ${Math.min(d, MAX + 20)}px)`; el.lastElementChild.textContent = d >= MAX ? '放開即可同步' : '往下拉同步';
+  }, { passive: true });
+  document.addEventListener('touchend', () => { if (y0 !== null) end(d >= MAX); }, { passive: true });
+  document.addEventListener('touchcancel', () => { if (y0 !== null) end(false); }, { passive: true });
+})();
+function pullSync() {
+  if (canSync()) { syncNow(true); return; }
+  showToast(!settings.syncOn ? '⚠ 跨裝置同步已關閉，可在設定開啟' : settings.email ? '⚠ 登入已過期，請點右上角燈號重新連線' : '⚠ 請先登入 Google 才能同步', 'warn');
+}
 document.addEventListener('visibilitychange', () => { if (canSync() && !_hold && (document.hidden ? dirty() : !document.querySelector('.xm.open'))) syncNow(); });
 function setSyncOn(v) { settings.syncOn = v; LS.set('tm10_settings', settings); syncStatus(); if (v) syncNow(); }
 
